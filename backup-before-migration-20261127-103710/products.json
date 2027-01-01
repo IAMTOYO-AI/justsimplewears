@@ -1,0 +1,33 @@
+[
+  {
+    "id": "jsw-1792413683545-a37009",
+    "name": "High Sole Platform slippers",
+    "category": "Platform Slippers",
+    "price": 24000,
+    "sizes": [
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45
+    ],
+    "color": "#ffffff",
+    "colorName": "White",
+    "image": "/uploads/1792413683518-7a33e43f82.jpg",
+    "gallery": [
+      "https://www.dropbox.com/scl/fi/jzfr5kieb61z0pb6tonih/IMG_9333.HEIC?rlkey=ofjewzvvuep5opjn0r8jz799w&st=0mk9lkhw&raw=1",
+      "https://www.dropbox.com/scl/fi/0jkl4kk8x0xxhc2gie2ek/IMG_9311.heic?rlkey=z045jtovpt3rqwauikulyy53b&st=uy5ahfzp&raw=1"
+    ],
+    "video": "",
+    "materials": "Leather, Rubber Sole",
+    "care": "wipe with dry cloth when dirty",
+    "label": "New Arrival",
+    "desc": "White colored platform slippers for everyday wear",
+    "gender": [
+      "Women"
+    ]
+  }
+]
