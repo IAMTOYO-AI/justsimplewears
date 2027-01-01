@@ -141,6 +141,21 @@ function matchDeliveryCity(input, settings = readSettings()) {
   return { match: null, suggestions };
 }
 
+function quoteDeliveryBySelection(state, city, subtotal, promoCode = '') {
+  const settings = readSettings();
+  const selectedState = String(state || '').trim();
+  if (!selectedState) { const error = new Error('Choose your state to see the delivery price.'); error.status = 422; throw error; }
+  if (normalizePlace(selectedState) === 'lagos') {
+    const selectedArea = String(city || '').trim();
+    const area = (settings.lagosAreas || []).find(x => normalizePlace(x.name) === normalizePlace(selectedArea));
+    if (!area) { const error = new Error('Choose one of the available Lagos areas.'); error.status = 422; error.suggestions = (settings.lagosAreas || []).map(x => x.name); throw error; }
+    return priceDelivery({ settings, area: area.name, state: 'Lagos', fee: Number(area.fee), feeSource: 'area', subtotal, promoCode, formattedAddress: '' });
+  }
+  const stateFee = (settings.stateFees || []).find(x => normalizePlace(x.state) === normalizePlace(selectedState));
+  if (!stateFee) { const error = new Error('Delivery is not yet configured for that state. Please contact JSW.'); error.status = 422; throw error; }
+  return priceDelivery({ settings, area: selectedState, state: selectedState, fee: Number(stateFee.fee), feeSource: 'state', subtotal, promoCode, formattedAddress: '' });
+}
+
 function quoteDeliveryByCity(city, subtotal, promoCode = '') {
   const settings = readSettings();
   const { match, suggestions } = matchDeliveryCity(city, settings);
@@ -533,15 +548,16 @@ app.get('/api/delivery/locations', (req, res) => {
 app.post('/api/delivery/quote', async (req, res) => {
   try {
     const city = String(req.body?.city || '').trim();
+    const state = String(req.body?.state || '').trim();
     const address = String(req.body?.address || '').trim();
     const items = req.body?.items;
     if (!Array.isArray(items) || !items.length || items.length > 30) return res.status(400).json({ error: 'Your cart is empty.' });
-    if (!city && address.length < 8) return res.status(400).json({ error: 'Enter your city or area to see the delivery price.' });
-    if (city.length > 100 || address.length > 500) return res.status(400).json({ error: 'That location is too long.' });
+    if (!state && !city && address.length < 8) return res.status(400).json({ error: 'Choose your state to see the delivery price.' });
+    if (state.length > 80 || city.length > 100 || address.length > 500) return res.status(400).json({ error: 'That location is too long.' });
     let subtotal = 0; const list = await products();
     for (const item of items) { const product = list.find(x => x.id === item.id); const qty = Number(item.qty); const size = String(item.size || '').trim(); if (!product || !Number.isInteger(qty) || qty < 1 || qty > 10 || !Array.isArray(product.sizes) || !product.sizes.map(String).includes(size)) return res.status(400).json({ error: 'An item in your cart is invalid or unavailable. Please review your cart.' }); subtotal += Number(product.price) * qty; }
     // City lookup against the admin-configured prices is the normal path; Google address lookup is only a legacy fallback.
-    const quote = city ? quoteDeliveryByCity(city, subtotal, req.body?.promoCode) : await resolveDeliveryQuote(address, subtotal, req.body?.promoCode);
+    const quote = state ? quoteDeliveryBySelection(state, city, subtotal, req.body?.promoCode) : await resolveDeliveryQuote(address, subtotal, req.body?.promoCode);
     res.json(quote);
   } catch (err) { if (err.name === 'AbortError') return res.status(504).json({ error: 'Location lookup took too long. Please try again.' }); res.status(err.status || 500).json({ error: err.message || 'We could not calculate delivery for this location.', suggestions: err.suggestions || [] }); }
 });
@@ -550,6 +566,7 @@ app.post('/api/checkout', async (req, res) => {
   try {
     const { email, name, phone, address, items } = req.body || {};
     const city = String(req.body?.city || '').trim();
+    const state = String(req.body?.state || '').trim();
     const promoCode = String(req.body?.promoCode || '').trim().toUpperCase();
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 100 ||
         !validEmail(email) || typeof phone !== 'string' || phone.trim().length < 7 || phone.trim().length > 25 ||
@@ -576,15 +593,15 @@ app.post('/api/checkout', async (req, res) => {
       subtotal += Number(p.price) * qty;
       lines.push({ id: p.id, name: p.name, size, qty, price: Number(p.price) });
     }
-    if (!city) return res.status(400).json({ error: 'Choose your delivery city or area so we can confirm the delivery price.' });
-    // The price is always recomputed here from the admin-configured locations; the browser's figure is never trusted.
-    const quote = quoteDeliveryByCity(city, subtotal, promoCode);
+    if (!state) return res.status(400).json({ error: 'Choose your state so we can confirm the delivery price.' });
+    // The price is always recomputed here from admin-configured locations; the browser's figure is never trusted.
+    const quote = quoteDeliveryBySelection(state, city, subtotal, promoCode);
     const delivery = Number(quote.deliveryFee) || 0;
     const total = Math.round(subtotal + delivery);
     const reference = `JSW${Date.now()}${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
     const pendingOrder = {
       reference, email: email.trim().toLowerCase(), name: name.trim(), phone: phone.trim(), address: address.trim(),
-      lines, subtotal, shipping: delivery, total, deliveryArea: quote.area || '', state: quote.state || '', city,
+      lines, subtotal, shipping: delivery, total, deliveryArea: quote.area || '', state: state, city: city || state,
       createdAt: new Date().toISOString(), status: 'pending'
     };
     await Store.appendRecord('pending-orders.json', pendingOrder);
