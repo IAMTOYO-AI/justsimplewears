@@ -542,7 +542,8 @@ app.get('/api/delivery/locations', (req, res) => {
   res.set('Cache-Control', 'no-store');
   const { areas, states } = deliveryLocations();
   const ok = x => x.name && Number.isFinite(x.fee) && x.fee >= 0;
-  res.json({ areas: areas.filter(ok).map(({ name, fee }) => ({ name, fee })), states: states.filter(ok).map(({ name, fee }) => ({ name, fee })) });
+  const stateOptions = states.filter(ok).map(({ name, fee }) => ({ name, fee })); if (!stateOptions.some(x => normalizePlace(x.name) === 'lagos')) stateOptions.unshift({ name: 'Lagos', fee: 0 });
+  res.json({ areas: areas.filter(ok).map(({ name, fee }) => ({ name, fee })), states: stateOptions });
 });
 
 app.post('/api/delivery/quote', async (req, res) => {
