@@ -47,11 +47,12 @@
       x.forEach(function (i) {
         if (!i || typeof i.id !== 'string') return;
         var size = String(i.size == null ? '' : i.size).trim();
+        var color = String(i.color == null ? '' : i.color).trim();
         var qty = Number(i.qty);
         if (!size || !Number.isInteger(qty) || qty < 1) return;
         qty = Math.min(qty, MAX_QTY);
-        var found = out.find(function (o) { return o.id === i.id && o.size === size; });
-        if (found) found.qty = Math.min(MAX_QTY, found.qty + qty); else out.push({ id: i.id, size: size, qty: qty });
+        var found = out.find(function (o) { return o.id === i.id && o.size === size && o.color === color; });
+        if (found) found.qty = Math.min(MAX_QTY, found.qty + qty); else out.push({ id: i.id, size: size, color: color, qty: qty });
       });
       return out;
     } catch (e) { return []; }
@@ -68,7 +69,7 @@
   /* ---------- derived values ---------- */
   function rows() {
     var products = opts.getProducts() || [];
-    return cart.map(function (l, index) { return { id: l.id, size: l.size, qty: l.qty, index: index, p: products.find(function (p) { return p.id === l.id; }) }; }).filter(function (l) { return l.p; });
+    return cart.map(function (l, index) { return { id: l.id, size: l.size, color: l.color || '', qty: l.qty, index: index, p: products.find(function (p) { return p.id === l.id; }) }; }).filter(function (l) { return l.p; });
   }
   function subtotalOf(r) { return r.reduce(function (n, l) { return n + l.p.price * l.qty; }, 0); }
   function currentKey() { return [val('customerState').toLowerCase(), val('customerCity').toLowerCase(), subtotalOf(rows()), appliedPromo].join('|'); }
@@ -167,7 +168,7 @@
     if (!ready) { el.innerHTML = '<div class="cart-empty"><p>Loading your cart…</p></div>'; return; }
     el.innerHTML = r.map(function (l) {
       return '<div class="cart-line"><img class="cart-thumb" src="' + esc(imageUrl(l.p)) + '" alt="' + esc(l.p.name) + '">' +
-        '<div><h3>' + esc(l.p.name) + '</h3><p><span class="size-tag">Size ' + esc(l.size) + '</span>' + money(l.p.price) + '</p>' +
+        '<div><h3>' + esc(l.p.name) + '</h3><p><span class="size-tag">Size ' + esc(l.size) + '</span>' + (l.color ? '<span class="size-tag">' + esc(l.color) + '</span>' : '') + money(l.p.price) + '</p>' +
         '<div class="quantity"><button type="button" data-qty="' + l.index + '" data-delta="-1" aria-label="Decrease ' + esc(l.p.name) + ' quantity">−</button><span>' + l.qty + '</span>' +
         '<button type="button" data-qty="' + l.index + '" data-delta="1" aria-label="Increase ' + esc(l.p.name) + ' quantity"' + (l.qty >= MAX_QTY ? ' disabled' : '') + '>+</button></div>' +
         '<button type="button" class="remove-line" data-remove="' + l.index + '">Remove</button></div>' +
@@ -274,7 +275,7 @@
     attemptedKey = key; quoteBusy = true; quoteError = ''; quoteSuggestions = [];
     renderDelivery(); renderFooter();
     try {
-      var response = await fetch('/api/delivery/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: state, city: city, promoCode: appliedPromo, items: r.map(function (l) { return { id: l.id, size: l.size, qty: l.qty }; }) }) });
+      var response = await fetch('/api/delivery/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: state, city: city, promoCode: appliedPromo, items: r.map(function (l) { return { id: l.id, size: l.size, color: l.color, qty: l.qty }; }) }) });
       var data = await response.json().catch(function () { return {}; });
       if (seq !== quoteSeq) return;
       if (!response.ok) { quote = null; quoteError = data.error || 'We could not work out delivery for that location. Please try again.'; quoteSuggestions = Array.isArray(data.suggestions) ? data.suggestions : []; }
@@ -290,11 +291,13 @@
   /* ---------- cart actions ---------- */
   function changed() { saveCart(); render(); }
 
-  function add(p, size) {
+  function add(p, size, color) {
     if (!p || !size) return;
-    var found = cart.find(function (x) { return x.id === p.id && x.size === size; });
+    color = String(color || '').trim();
+    if (Array.isArray(p.colorOptions) && p.colorOptions.length && p.colorOptions.indexOf(color) === -1) { opts.toast('Choose an available colour.'); return; }
+    var found = cart.find(function (x) { return x.id === p.id && x.size === size && (x.color || '') === (color || ''); });
     if (found) { if (found.qty >= MAX_QTY) { opts.toast('Maximum ' + MAX_QTY + ' per style and size.'); open(); return; } found.qty++; }
-    else cart.push({ id: p.id, size: String(size), qty: 1 });
+    else cart.push({ id: p.id, size: String(size), color: color, qty: 1 });
     changed(); open();
   }
 
@@ -309,7 +312,7 @@
   function undoRemove() {
     if (!lastRemoved) return;
     var lr = lastRemoved; lastRemoved = null; clearTimeout(toastTimer);
-    var existing = cart.find(function (x) { return x.id === lr.item.id && x.size === lr.item.size; });
+    var existing = cart.find(function (x) { return x.id === lr.item.id && x.size === lr.item.size && (x.color || '') === (lr.item.color || ''); });
     if (existing) existing.qty = Math.min(MAX_QTY, existing.qty + lr.item.qty); else cart.splice(Math.min(lr.index, cart.length), 0, lr.item);
     changed();
   }
@@ -319,7 +322,7 @@
     var products = opts.getProducts() || []; var before = cart.length;
     cart = cart.filter(function (l) {
       var p = products.find(function (x) { return x.id === l.id; });
-      return p && Array.isArray(p.sizes) && p.sizes.map(String).indexOf(l.size) !== -1;
+      return p && Array.isArray(p.sizes) && p.sizes.map(String).indexOf(l.size) !== -1 && (!Array.isArray(p.colorOptions) || !p.colorOptions.length || p.colorOptions.indexOf(l.color) !== -1);
     });
     var removed = before - cart.length;
     if (removed > 0) {
@@ -357,7 +360,7 @@
     }
     paying = true; renderFooter();
     try {
-      var payload = { name: val('customerName'), phone: val('customerPhone'), email: val('customerEmail'), address: val('customerAddress'), state: val('customerState'), city: val('customerCity'), promoCode: appliedPromo, items: cart.map(function (l) { return { id: l.id, size: l.size, qty: l.qty }; }) };
+      var payload = { name: val('customerName'), phone: val('customerPhone'), email: val('customerEmail'), address: val('customerAddress'), state: val('customerState'), city: val('customerCity'), promoCode: appliedPromo, items: cart.map(function (l) { return { id: l.id, size: l.size, color: l.color, qty: l.qty }; }) };
       var response = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       var data = await response.json().catch(function () { return {}; });
       if (!response.ok) {
@@ -462,7 +465,7 @@
     var t = Number(config && config.freeShippingThreshold);
     freeThreshold = Number.isFinite(t) && t > 0 ? t : 0;
     ready = true;
-    lastSig = JSON.stringify((opts.getProducts() || []).map(function (p) { return [p.id, p.price, p.name, p.image, p.sizes]; }));
+    lastSig = JSON.stringify((opts.getProducts() || []).map(function (p) { return [p.id, p.price, p.name, p.image, p.sizes, p.colorOptions]; }));
     reconcile();
     render();
     loadLocations();
