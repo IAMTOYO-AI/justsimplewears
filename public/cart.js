@@ -2,10 +2,10 @@
  * JSW shared cart + checkout (used by index.html and footwear-studio.html).
  *
  *  - Cart is saved in localStorage and kept in sync between open tabs.
- *  - Delivery price is looked up from the city/area the customer types, compared on the
+ *  - Delivery price is looked up from the selected state and (for Lagos) area, compared on the
  *    server with the prices configured in JSW Studio (admin). Nothing is trusted from the
  *    browser: /api/checkout recalculates the price again before Paystack is opened.
- *  - Customer details (name, phone, email, address, city) are remembered for next time.
+ *  - Customer details (name, phone, email, address, city and state) are remembered for next time.
  */
 (function () {
   'use strict';
@@ -248,9 +248,9 @@
   function renderFooter() {
     var foot = $('cartFooter'); if (!foot || foot.hidden) return;
     var r = rows(); var sub = subtotalOf(r); var ok = quoteValid();
-    var deliveryText = ok ? (quote.deliveryFee === 0 ? 'Free' : money(quote.deliveryFee)) : (quoteBusy ? 'Checking…' : 'Enter your city');
+    var deliveryText = ok ? (quote.deliveryFee === 0 ? 'Free' : money(quote.deliveryFee)) : (quoteBusy ? 'Checking…' : 'Choose your state');
     var totalText = ok ? money(quote.total) : money(sub) + ' <small>+ delivery</small>';
-    var label = paying ? 'Connecting securely…' : (ok ? 'Pay ' + money(quote.total) + ' securely <span>↗</span>' : (quoteBusy ? 'Checking delivery…' : 'Enter your city to continue'));
+    var label = paying ? 'Connecting securely…' : (ok ? 'Pay ' + money(quote.total) + ' securely <span>↗</span>' : (quoteBusy ? 'Checking delivery…' : 'Choose your state to continue'));
     foot.innerHTML =
       '<div class="totals"><div class="total-row"><span>Subtotal</span><span>' + money(sub) + '</span></div>' +
       '<div class="total-row"><span>Delivery' + (ok ? '<small>' + esc(quote.area) + '</small>' : '') + '</span><span>' + deliveryText + '</span></div>' +
