@@ -71,7 +71,8 @@
     var products = opts.getProducts() || [];
     return cart.map(function (l, index) { return { id: l.id, size: l.size, color: l.color || '', qty: l.qty, index: index, p: products.find(function (p) { return p.id === l.id; }) }; }).filter(function (l) { return l.p; });
   }
-  function subtotalOf(r) { return r.reduce(function (n, l) { return n + l.p.price * l.qty; }, 0); }
+  function unitPrice(l) { var value=l&&l.p&&l.p.sizePrices&&Number(l.p.sizePrices[String(l.size)]);return Number.isFinite(value)&&value>0?value:Number(l&&l.p&&l.p.price)||0; }
+  function subtotalOf(r) { return r.reduce(function (n, l) { return n + unitPrice(l) * l.qty; }, 0); }
   function currentKey() { return [val('customerState').toLowerCase(), val('customerCity').toLowerCase(), subtotalOf(rows()), appliedPromo].join('|'); }
   function quoteValid() { return !!(quote && quote.key === currentKey()); }
   function imageUrl(p) { return p.image || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=80'; }
@@ -169,11 +170,11 @@
     if (!ready) { el.innerHTML = '<div class="cart-empty"><p>Loading your cart…</p></div>'; return; }
     el.innerHTML = r.map(function (l) {
       return '<div class="cart-line"><img class="cart-thumb" src="' + esc(imageUrl(l.p)) + '" alt="' + esc(l.p.name) + '">' +
-        '<div><h3>' + esc(l.p.name) + '</h3><p><span class="size-tag">Size ' + esc(l.size) + '</span>' + (l.color ? '<span class="size-tag">' + esc(l.color) + '</span>' : '') + money(l.p.price) + '</p>' +
+        '<div><h3>' + esc(l.p.name) + '</h3><p><span class="size-tag">Size ' + esc(l.size) + '</span>' + (l.color ? '<span class="size-tag">' + esc(l.color) + '</span>' : '') + money(unitPrice(l)) + '</p>' +
         '<div class="quantity"><button type="button" data-qty="' + l.index + '" data-delta="-1" aria-label="Decrease ' + esc(l.p.name) + ' quantity">−</button><span>' + l.qty + '</span>' +
         '<button type="button" data-qty="' + l.index + '" data-delta="1" aria-label="Increase ' + esc(l.p.name) + ' quantity"' + (l.qty >= MAX_QTY ? ' disabled' : '') + '>+</button></div>' +
         '<button type="button" class="remove-line" data-remove="' + l.index + '">Remove</button></div>' +
-        '<span class="line-price">' + money(l.p.price * l.qty) + '</span></div>';
+        '<span class="line-price">' + money(unitPrice(l) * l.qty) + '</span></div>';
     }).join('');
   }
 
@@ -466,7 +467,7 @@
     var t = Number(config && config.freeShippingThreshold);
     freeThreshold = Number.isFinite(t) && t > 0 ? t : 0;
     ready = true;
-    lastSig = JSON.stringify((opts.getProducts() || []).map(function (p) { return [p.id, p.price, p.name, p.image, p.sizes, p.colorOptions]; }));
+    lastSig = JSON.stringify((opts.getProducts() || []).map(function (p) { return [p.id, p.price, p.name, p.image, p.sizes, p.colorOptions, p.sizePrices]; }));
     reconcile();
     render();
     loadLocations();
@@ -475,7 +476,7 @@
   var lastSig = '';
   function refresh() {
     if (!ready) return;
-    var sig = JSON.stringify((opts.getProducts() || []).map(function (p) { return [p.id, p.price, p.name, p.image, p.sizes]; }));
+    var sig = JSON.stringify((opts.getProducts() || []).map(function (p) { return [p.id, p.price, p.name, p.image, p.sizes, p.sizePrices]; }));
     if (sig === lastSig) return;
     lastSig = sig; reconcile(); render();
   }
