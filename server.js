@@ -555,7 +555,7 @@ app.post('/api/delivery/quote', async (req, res) => {
     if (!state && !city && address.length < 8) return res.status(400).json({ error: 'Choose your state to see the delivery price.' });
     if (state.length > 80 || city.length > 100 || address.length > 500) return res.status(400).json({ error: 'That location is too long.' });
     let subtotal = 0; const list = await products();
-    for (const item of items) { const product = list.find(x => x.id === item.id); const qty = Number(item.qty); const size = String(item.size || '').trim(); if (!product || !Number.isInteger(qty) || qty < 1 || qty > 10 || !Array.isArray(product.sizes) || !product.sizes.map(String).includes(size)) return res.status(400).json({ error: 'An item in your cart is invalid or unavailable. Please review your cart.' }); subtotal += Number(product.price) * qty; }
+    for (const item of items) { const product = list.find(x => x.id === item.id); const qty = Number(item.qty); const size = String(item.size || '').trim(); const color = String(item.color || '').trim(); if (!product || !Number.isInteger(qty) || qty < 1 || qty > 10 || !Array.isArray(product.sizes) || !product.sizes.map(String).includes(size) || (Array.isArray(product.colorOptions) && product.colorOptions.length && !product.colorOptions.includes(color))) return res.status(400).json({ error: 'An item in your cart is invalid or unavailable. Please review your cart.' }); subtotal += Number(product.price) * qty; }
     // City lookup against the admin-configured prices is the normal path; Google address lookup is only a legacy fallback.
     const quote = state ? quoteDeliveryBySelection(state, city, subtotal, req.body?.promoCode) : await resolveDeliveryQuote(address, subtotal, req.body?.promoCode);
     res.json(quote);
@@ -585,13 +585,14 @@ app.post('/api/checkout', async (req, res) => {
       const p = list.find(x => x.id === item.id);
       const qty = Number(item.qty);
       const size = String(item.size || '').trim();
-      const key = `${item.id}:${size}`;
-      if (!p || !Number.isInteger(qty) || qty < 1 || qty > 10 || !size || !Array.isArray(p.sizes) || !p.sizes.map(String).includes(size) || seen.has(key)) {
+      const color = String(item.color || '').trim();
+      const key = `${item.id}:${size}:${color}`;
+      if (!p || !Number.isInteger(qty) || qty < 1 || qty > 10 || !size || !Array.isArray(p.sizes) || !p.sizes.map(String).includes(size) || (Array.isArray(p.colorOptions) && p.colorOptions.length && !p.colorOptions.includes(color)) || seen.has(key)) {
         return res.status(400).json({ error: 'An item in your bag is invalid or unavailable. Please review your bag.' });
       }
       seen.add(key);
       subtotal += Number(p.price) * qty;
-      lines.push({ id: p.id, name: p.name, size, qty, price: Number(p.price) });
+      lines.push({ id: p.id, name: p.name, size, color, qty, price: Number(p.price) });
     }
     if (!state) return res.status(400).json({ error: 'Choose your state so we can confirm the delivery price.' });
     // The price is always recomputed here from admin-configured locations; the browser's figure is never trusted.
