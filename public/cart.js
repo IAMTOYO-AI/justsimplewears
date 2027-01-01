@@ -146,7 +146,8 @@
     'body.locked #jsw-chat-launch{display:none!important}' +
     '@media(max-width:480px){#cartDrawer .drawer-foot .fine-print{display:none}#cartDrawer .drawer-foot{padding:14px 18px 16px}#cartDrawer .totals{margin-bottom:10px;gap:6px}}' +
     '#cartDrawer .undo-bar{margin:14px 0 0;padding:10px 12px;background:#20251d;color:#fff;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:12px}' +
-    '#cartDrawer .undo-bar button{background:none;border:0;color:#fff;text-decoration:underline;font:inherit;font-weight:600;cursor:pointer;padding:0}';
+    '#cartDrawer .undo-bar button{background:none;border:0;color:#fff;text-decoration:underline;font:inherit;font-weight:600;cursor:pointer;padding:0}' +
+    '@media(max-width:700px){#cartDrawer input,#cartDrawer select,#cartDrawer textarea{font-size:16px!important;min-height:44px}#cartDrawer textarea{min-height:88px}#cartDrawer .city-row .btn{min-height:44px}}';
 
   /* ---------- render ---------- */
   function render() { renderBadge(); renderLines(); renderUndo(); renderFreeShip(); renderNote(); renderFormVisibility(); renderDelivery(); renderFooter(); autoQuote(); }
@@ -457,7 +458,7 @@
       var stateSelect = $('customerState'); if (stateSelect) stateSelect.innerHTML = '<option value="">Choose your state</option>' + states.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(x.name) + '</option>'; }).join('');
       var citySelect = $('customerCity'); if (citySelect) citySelect.innerHTML = '<option value="">Choose your Lagos area</option>' + locations.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(x.name) + ' — ' + esc(money(x.fee)) + '</option>'; }).join('');
       var saved = readCustomer(); if (stateSelect && saved.state && states.some(function(x){return x.name===saved.state;})) stateSelect.value=saved.state; if(citySelect && saved.city && locations.some(function(x){return x.name===saved.city;})) citySelect.value=saved.city;
-      renderDelivery();
+      renderDelivery(); renderFooter(); autoQuote();
     } catch (e) {}
   }
 
