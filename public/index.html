@@ -256,7 +256,7 @@
     .custom-footwear-banner p{max-width:440px;color:var(--muted);margin:0 0 24px}
     .custom-footwear-banner-image{min-height:340px}.custom-footwear-banner-image img{width:100%;height:100%;object-fit:cover;display:block}
     .mega-menu{z-index:1002}.mega-backdrop{z-index:1001}
-    @media(max-width:700px){.hero{min-height:0;padding:8px 3.5% 20px}.hero-panel{min-height:0;grid-template-columns:1fr}.hero-copy{min-height:330px}.hero-visual{min-height:300px}.custom-footwear-banner{margin:24px 4% 48px;grid-template-columns:1fr}.custom-footwear-banner-image{min-height:260px}}
+    @media(max-width:700px){.hero{min-height:0;padding:8px 3.5% 20px}.hero-panel{min-height:0;grid-template-columns:1fr}.hero-visual{order:-1;min-height:clamp(280px,72vw,460px)}.hero-copy{min-height:0;padding:34px 25px 38px}.hero-copy h1{font-size:clamp(43px,11vw,64px)}.custom-footwear-banner{margin:24px 4% 48px;grid-template-columns:1fr}.custom-footwear-banner-copy{padding:30px 24px}.custom-footwear-banner-image{min-height:clamp(240px,65vw,360px)}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 10px}.product-card{min-width:0}.product-meta{padding:12px 2px}.product-title{font-size:13px}.product-price{font-size:12px}.product-description{font-size:11px;line-height:1.45}.product-image img{object-fit:cover}}
 </style>
 </head>
 <body>
@@ -350,7 +350,7 @@
     const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const showToast = text => { const t=$('toast'); t.textContent=text; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2400); };
     function setStatus(text,bad=false){const s=$('status');s.hidden=!text;s.textContent=text;s.classList.toggle('bad',bad);}
-    function imageUrl(p){return p.image || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=80';}
+    function imageUrl(p){const url=p.image || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=80';if(/^https:\/\/res\.cloudinary\.com\//i.test(url)&&url.includes('/image/upload/')&&!/\/image\/upload\/(?:[^/]*,)*f_auto/i.test(url))return url.replace('/image/upload/','/image/upload/f_auto,q_auto,c_limit,w_900/');return url;}
     async function loadWebsiteImages(){
       try{
         const response=await fetch('/api/website-images',{cache:'no-store'});
