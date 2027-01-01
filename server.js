@@ -141,6 +141,21 @@ function matchDeliveryCity(input, settings = readSettings()) {
   return { match: null, suggestions };
 }
 
+function quoteDeliveryBySelection(state, city, subtotal, promoCode = '') {
+  const settings = readSettings();
+  const selectedState = String(state || '').trim();
+  if (!selectedState) { const error = new Error('Choose your state to see the delivery price.'); error.status = 422; throw error; }
+  if (normalizePlace(selectedState) === 'lagos') {
+    const selectedArea = String(city || '').trim();
+    const area = (settings.lagosAreas || []).find(x => normalizePlace(x.name) === normalizePlace(selectedArea));
+    if (!area) { const error = new Error('Choose one of the available Lagos areas.'); error.status = 422; error.suggestions = (settings.lagosAreas || []).map(x => x.name); throw error; }
+    return priceDelivery({ settings, area: area.name, state: 'Lagos', fee: Number(area.fee), feeSource: 'area', subtotal, promoCode, formattedAddress: '' });
+  }
+  const stateFee = (settings.stateFees || []).find(x => normalizePlace(x.state) === normalizePlace(selectedState));
+  if (!stateFee) { const error = new Error('Delivery is not yet configured for that state. Please contact JSW.'); error.status = 422; throw error; }
+  return priceDelivery({ settings, area: selectedState, state: selectedState, fee: Number(stateFee.fee), feeSource: 'state', subtotal, promoCode, formattedAddress: '' });
+}
+
 function quoteDeliveryByCity(city, subtotal, promoCode = '') {
   const settings = readSettings();
   const { match, suggestions } = matchDeliveryCity(city, settings);
@@ -237,10 +252,10 @@ app.post('/api/admin/upload', requireAdmin, upload.single('image'), async (req, 
   catch (e) { console.error('Cloudinary product upload failed:', e.message); res.status(503).json({ error: 'Image storage is unavailable. Check Cloudinary configuration.' }); }
 });
 app.post('/api/admin/products', requireAdmin, async (req, res) => {
-  const { name, category, price, sizes, image, desc, longDesc, gender, label, colorName, color, gallery, video, materials, care } = req.body || {};
+  const { name, category, price, sizes, image, desc, longDesc, gender, label, colorName, color, colorOptions, gallery, video, materials, care } = req.body || {};
   if (typeof name !== 'string' || !name.trim() || name.length > 100 || typeof category !== 'string' || !category.trim() || category.length > 60 || !Number.isFinite(Number(price)) || Number(price) <= 0 || typeof image !== 'string' || !image.trim() || typeof desc !== 'string' || desc.length > 1000 || !Array.isArray(sizes) || !sizes.length) return res.status(400).json({ error: 'Complete the product name, category, price, sizes, image and description.' });
   const id = `jsw-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-  const item = { id, name: name.trim(), category: category.trim(), price: Math.round(Number(price)), sizes: sizes.map(x => String(x).trim()).filter(x => /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,15}$/.test(x)), color: typeof color === 'string' ? color : '#b8a48d', colorName: typeof colorName === 'string' ? colorName.slice(0,40) : 'Default', image: image.trim(), gallery: Array.isArray(gallery) ? gallery.filter(x => typeof x === 'string' && x.trim()).slice(0,8).map(x=>x.trim()) : [], video: typeof video === 'string' ? video.trim().slice(0,500) : '', materials: typeof materials === 'string' ? materials.trim().slice(0,500) : '', care: typeof care === 'string' ? care.trim().slice(0,500) : '', longDesc: typeof longDesc === 'string' ? longDesc.trim().slice(0,5000) : '', label: typeof label === 'string' ? label.slice(0,40) : 'Handmade', desc: desc.trim(), gender: Array.isArray(gender) ? gender : [gender || 'Unisex'] };
+  const item = { id, name: name.trim(), category: category.trim(), price: Math.round(Number(price)), sizes: sizes.map(x => String(x).trim()).filter(x => /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,15}$/.test(x)), color: typeof color === 'string' ? color : '#b8a48d', colorName: typeof colorName === 'string' ? colorName.slice(0,40) : 'Default', colorOptions: /slide|slipper|sandal|sneaker|loafer|footwear|shoe|custom handmade/i.test(category) && Array.isArray(colorOptions) ? [...new Set(colorOptions.map(x => String(x).trim()).filter(x => x && x.length <= 40))].slice(0,20) : [], image: image.trim(), gallery: Array.isArray(gallery) ? gallery.filter(x => typeof x === 'string' && x.trim()).slice(0,8).map(x=>x.trim()) : [], video: typeof video === 'string' ? video.trim().slice(0,500) : '', materials: typeof materials === 'string' ? materials.trim().slice(0,500) : '', care: typeof care === 'string' ? care.trim().slice(0,500) : '', longDesc: typeof longDesc === 'string' ? longDesc.trim().slice(0,5000) : '', label: typeof label === 'string' ? label.slice(0,40) : 'Handmade', desc: desc.trim(), gender: Array.isArray(gender) ? gender : [gender || 'Unisex'] };
   if (!item.sizes.length) return res.status(400).json({ error: 'Add at least one valid size.' });
   await Store.appendRecord('products.json', item); res.status(201).json(item);
 });
@@ -249,7 +264,7 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   const b = req.body || {};
   const name = typeof b.name === 'string' ? b.name.trim() : current.name; const category = typeof b.category === 'string' ? b.category.trim() : current.category; const price = b.price === undefined ? current.price : Number(b.price);
   if (!name || name.length > 100 || !category || category.length > 60 || !Number.isFinite(price) || price <= 0) return res.status(400).json({ error: 'Enter a valid product name, category and price.' });
-  const updated = { ...current, ...b, name, category, price: Math.round(price), id: current.id, sizes: Array.isArray(b.sizes) ? b.sizes.map(x => String(x).trim()).filter(x => /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,15}$/.test(x)) : current.sizes };
+  const updated = { ...current, ...b, name, category, price: Math.round(price), id: current.id, sizes: Array.isArray(b.sizes) ? b.sizes.map(x => String(x).trim()).filter(x => /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,15}$/.test(x)) : current.sizes, colorOptions: /slide|slipper|sandal|sneaker|loafer|footwear|shoe|custom handmade/i.test(category) && Array.isArray(b.colorOptions) ? [...new Set(b.colorOptions.map(x => String(x).trim()).filter(x => x && x.length <= 40))].slice(0,20) : [] };
   await Store.updateRecord('products.json', { id: current.id }, updated); res.json(updated);
 });
 app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => { const result = await Store.removeRecord('products.json', { id: req.params.id }); if (!result.deletedCount) return res.status(404).json({ error: 'Product not found.' }); res.json({ ok: true }); });
@@ -527,21 +542,23 @@ app.get('/api/delivery/locations', (req, res) => {
   res.set('Cache-Control', 'no-store');
   const { areas, states } = deliveryLocations();
   const ok = x => x.name && Number.isFinite(x.fee) && x.fee >= 0;
-  res.json({ areas: areas.filter(ok).map(({ name, fee }) => ({ name, fee })), states: states.filter(ok).map(({ name, fee }) => ({ name, fee })) });
+  const stateOptions = states.filter(ok).map(({ name, fee }) => ({ name, fee })); if (!stateOptions.some(x => normalizePlace(x.name) === 'lagos')) stateOptions.unshift({ name: 'Lagos', fee: 0 });
+  res.json({ areas: areas.filter(ok).map(({ name, fee }) => ({ name, fee })), states: stateOptions });
 });
 
 app.post('/api/delivery/quote', async (req, res) => {
   try {
     const city = String(req.body?.city || '').trim();
+    const state = String(req.body?.state || '').trim();
     const address = String(req.body?.address || '').trim();
     const items = req.body?.items;
     if (!Array.isArray(items) || !items.length || items.length > 30) return res.status(400).json({ error: 'Your cart is empty.' });
-    if (!city && address.length < 8) return res.status(400).json({ error: 'Enter your city or area to see the delivery price.' });
-    if (city.length > 100 || address.length > 500) return res.status(400).json({ error: 'That location is too long.' });
+    if (!state && !city && address.length < 8) return res.status(400).json({ error: 'Choose your state to see the delivery price.' });
+    if (state.length > 80 || city.length > 100 || address.length > 500) return res.status(400).json({ error: 'That location is too long.' });
     let subtotal = 0; const list = await products();
-    for (const item of items) { const product = list.find(x => x.id === item.id); const qty = Number(item.qty); const size = String(item.size || '').trim(); if (!product || !Number.isInteger(qty) || qty < 1 || qty > 10 || !Array.isArray(product.sizes) || !product.sizes.map(String).includes(size)) return res.status(400).json({ error: 'An item in your cart is invalid or unavailable. Please review your cart.' }); subtotal += Number(product.price) * qty; }
+    for (const item of items) { const product = list.find(x => x.id === item.id); const qty = Number(item.qty); const size = String(item.size || '').trim(); const color = String(item.color || '').trim(); if (!product || !Number.isInteger(qty) || qty < 1 || qty > 10 || !Array.isArray(product.sizes) || !product.sizes.map(String).includes(size) || (Array.isArray(product.colorOptions) && product.colorOptions.length && !product.colorOptions.includes(color))) return res.status(400).json({ error: 'An item in your cart is invalid or unavailable. Please review your cart.' }); subtotal += Number(product.price) * qty; }
     // City lookup against the admin-configured prices is the normal path; Google address lookup is only a legacy fallback.
-    const quote = city ? quoteDeliveryByCity(city, subtotal, req.body?.promoCode) : await resolveDeliveryQuote(address, subtotal, req.body?.promoCode);
+    const quote = state ? quoteDeliveryBySelection(state, city, subtotal, req.body?.promoCode) : await resolveDeliveryQuote(address, subtotal, req.body?.promoCode);
     res.json(quote);
   } catch (err) { if (err.name === 'AbortError') return res.status(504).json({ error: 'Location lookup took too long. Please try again.' }); res.status(err.status || 500).json({ error: err.message || 'We could not calculate delivery for this location.', suggestions: err.suggestions || [] }); }
 });
@@ -550,6 +567,7 @@ app.post('/api/checkout', async (req, res) => {
   try {
     const { email, name, phone, address, items } = req.body || {};
     const city = String(req.body?.city || '').trim();
+    const state = String(req.body?.state || '').trim();
     const promoCode = String(req.body?.promoCode || '').trim().toUpperCase();
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 100 ||
         !validEmail(email) || typeof phone !== 'string' || phone.trim().length < 7 || phone.trim().length > 25 ||
@@ -568,23 +586,24 @@ app.post('/api/checkout', async (req, res) => {
       const p = list.find(x => x.id === item.id);
       const qty = Number(item.qty);
       const size = String(item.size || '').trim();
-      const key = `${item.id}:${size}`;
-      if (!p || !Number.isInteger(qty) || qty < 1 || qty > 10 || !size || !Array.isArray(p.sizes) || !p.sizes.map(String).includes(size) || seen.has(key)) {
+      const color = String(item.color || '').trim();
+      const key = `${item.id}:${size}:${color}`;
+      if (!p || !Number.isInteger(qty) || qty < 1 || qty > 10 || !size || !Array.isArray(p.sizes) || !p.sizes.map(String).includes(size) || (Array.isArray(p.colorOptions) && p.colorOptions.length && !p.colorOptions.includes(color)) || seen.has(key)) {
         return res.status(400).json({ error: 'An item in your bag is invalid or unavailable. Please review your bag.' });
       }
       seen.add(key);
       subtotal += Number(p.price) * qty;
-      lines.push({ id: p.id, name: p.name, size, qty, price: Number(p.price) });
+      lines.push({ id: p.id, name: p.name, size, color, qty, price: Number(p.price) });
     }
-    if (!city) return res.status(400).json({ error: 'Choose your delivery city or area so we can confirm the delivery price.' });
-    // The price is always recomputed here from the admin-configured locations; the browser's figure is never trusted.
-    const quote = quoteDeliveryByCity(city, subtotal, promoCode);
+    if (!state) return res.status(400).json({ error: 'Choose your state so we can confirm the delivery price.' });
+    // The price is always recomputed here from admin-configured locations; the browser's figure is never trusted.
+    const quote = quoteDeliveryBySelection(state, city, subtotal, promoCode);
     const delivery = Number(quote.deliveryFee) || 0;
     const total = Math.round(subtotal + delivery);
     const reference = `JSW${Date.now()}${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
     const pendingOrder = {
       reference, email: email.trim().toLowerCase(), name: name.trim(), phone: phone.trim(), address: address.trim(),
-      lines, subtotal, shipping: delivery, total, deliveryArea: quote.area || '', state: quote.state || '', city,
+      lines, subtotal, shipping: delivery, total, deliveryArea: quote.area || '', state: state, city: city || state,
       createdAt: new Date().toISOString(), status: 'pending'
     };
     await Store.appendRecord('pending-orders.json', pendingOrder);

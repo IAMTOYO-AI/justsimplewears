@@ -2,10 +2,10 @@
  * JSW shared cart + checkout (used by index.html and footwear-studio.html).
  *
  *  - Cart is saved in localStorage and kept in sync between open tabs.
- *  - Delivery price is looked up from the city/area the customer types, compared on the
+ *  - Delivery price is looked up from the selected state and (for Lagos) area, compared on the
  *    server with the prices configured in JSW Studio (admin). Nothing is trusted from the
  *    browser: /api/checkout recalculates the price again before Paystack is opened.
- *  - Customer details (name, phone, email, address, city) are remembered for next time.
+ *  - Customer details (name, phone, email, address, city and state) are remembered for next time.
  */
 (function () {
   'use strict';
@@ -23,6 +23,7 @@
   var ready = false;
   var freeThreshold = 0;
   var locations = [];            // [{name, fee, type}]
+  var states = [];
   var appliedPromo = '';
   var promoFeedback = '';
   var quote = null;              // last good quote (with .key)
@@ -46,11 +47,12 @@
       x.forEach(function (i) {
         if (!i || typeof i.id !== 'string') return;
         var size = String(i.size == null ? '' : i.size).trim();
+        var color = String(i.color == null ? '' : i.color).trim();
         var qty = Number(i.qty);
         if (!size || !Number.isInteger(qty) || qty < 1) return;
         qty = Math.min(qty, MAX_QTY);
-        var found = out.find(function (o) { return o.id === i.id && o.size === size; });
-        if (found) found.qty = Math.min(MAX_QTY, found.qty + qty); else out.push({ id: i.id, size: size, qty: qty });
+        var found = out.find(function (o) { return o.id === i.id && o.size === size && o.color === color; });
+        if (found) found.qty = Math.min(MAX_QTY, found.qty + qty); else out.push({ id: i.id, size: size, color: color, qty: qty });
       });
       return out;
     } catch (e) { return []; }
@@ -59,7 +61,7 @@
   function saveCart() { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {} }
   function readCustomer() { try { var c = JSON.parse(localStorage.getItem(CUSTOMER_KEY) || '{}'); return c && typeof c === 'object' ? c : {}; } catch (e) { return {}; } }
   function saveCustomer() {
-    var c = { name: val('customerName'), phone: val('customerPhone'), email: val('customerEmail'), address: val('customerAddress'), city: val('customerCity') };
+    var c = { name: val('customerName'), phone: val('customerPhone'), email: val('customerEmail'), address: val('customerAddress'), city: val('customerCity'), state: val('customerState') };
     try { localStorage.setItem(CUSTOMER_KEY, JSON.stringify(c)); } catch (e) {}
   }
   function val(id) { var el = $(id); return el ? el.value.trim() : ''; }
@@ -67,10 +69,10 @@
   /* ---------- derived values ---------- */
   function rows() {
     var products = opts.getProducts() || [];
-    return cart.map(function (l, index) { return { id: l.id, size: l.size, qty: l.qty, index: index, p: products.find(function (p) { return p.id === l.id; }) }; }).filter(function (l) { return l.p; });
+    return cart.map(function (l, index) { return { id: l.id, size: l.size, color: l.color || '', qty: l.qty, index: index, p: products.find(function (p) { return p.id === l.id; }) }; }).filter(function (l) { return l.p; });
   }
   function subtotalOf(r) { return r.reduce(function (n, l) { return n + l.p.price * l.qty; }, 0); }
-  function currentKey() { return [val('customerCity').toLowerCase(), subtotalOf(rows()), appliedPromo].join('|'); }
+  function currentKey() { return [val('customerState').toLowerCase(), val('customerCity').toLowerCase(), subtotalOf(rows()), appliedPromo].join('|'); }
   function quoteValid() { return !!(quote && quote.key === currentKey()); }
   function imageUrl(p) { return p.image || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=80'; }
 
@@ -85,10 +87,8 @@
       '<form id="checkoutForm" class="checkout-fields" novalidate hidden>' +
         '<section class="co-step">' +
           '<h3 class="co-title"><span>1</span>Delivery</h3>' +
-          '<label for="customerCity">Your city or area' +
-            '<span class="city-row"><input id="customerCity" name="city" list="cityList" autocomplete="off" autocapitalize="words" required maxlength="100" placeholder="Start typing, e.g. Ikeja"><button type="button" class="btn light" id="checkDelivery">Check</button></span>' +
-          '</label>' +
-          '<datalist id="cityList"></datalist>' +
+          '<label for="customerState">State' + '<select id="customerState" name="state" required><option value="">Choose your state</option></select></label>' +
+          '<label for="customerCity" id="customerCityLabel" hidden>Lagos area' + '<span class="city-row"><select id="customerCity" name="city"><option value="">Choose your Lagos area</option></select><button type="button" class="btn light" id="checkDelivery">Check</button></span></label>' +
           '<div class="chips" id="cityChips"></div>' +
           '<p id="deliveryMessage" class="delivery-result" role="status" aria-live="polite"></p>' +
           '<label for="customerAddress">Street address<textarea id="customerAddress" name="address" autocomplete="street-address" required maxlength="500" rows="2" placeholder="House number, street, landmark"></textarea></label>' +
@@ -146,7 +146,8 @@
     'body.locked #jsw-chat-launch{display:none!important}' +
     '@media(max-width:480px){#cartDrawer .drawer-foot .fine-print{display:none}#cartDrawer .drawer-foot{padding:14px 18px 16px}#cartDrawer .totals{margin-bottom:10px;gap:6px}}' +
     '#cartDrawer .undo-bar{margin:14px 0 0;padding:10px 12px;background:#20251d;color:#fff;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:12px}' +
-    '#cartDrawer .undo-bar button{background:none;border:0;color:#fff;text-decoration:underline;font:inherit;font-weight:600;cursor:pointer;padding:0}';
+    '#cartDrawer .undo-bar button{background:none;border:0;color:#fff;text-decoration:underline;font:inherit;font-weight:600;cursor:pointer;padding:0}' +
+    '@media(max-width:700px){#cartDrawer input,#cartDrawer select,#cartDrawer textarea{font-size:16px!important;min-height:44px}#cartDrawer textarea{min-height:88px}#cartDrawer .city-row .btn{min-height:44px}}';
 
   /* ---------- render ---------- */
   function render() { renderBadge(); renderLines(); renderUndo(); renderFreeShip(); renderNote(); renderFormVisibility(); renderDelivery(); renderFooter(); autoQuote(); }
@@ -168,7 +169,7 @@
     if (!ready) { el.innerHTML = '<div class="cart-empty"><p>Loading your cart…</p></div>'; return; }
     el.innerHTML = r.map(function (l) {
       return '<div class="cart-line"><img class="cart-thumb" src="' + esc(imageUrl(l.p)) + '" alt="' + esc(l.p.name) + '">' +
-        '<div><h3>' + esc(l.p.name) + '</h3><p><span class="size-tag">Size ' + esc(l.size) + '</span>' + money(l.p.price) + '</p>' +
+        '<div><h3>' + esc(l.p.name) + '</h3><p><span class="size-tag">Size ' + esc(l.size) + '</span>' + (l.color ? '<span class="size-tag">' + esc(l.color) + '</span>' : '') + money(l.p.price) + '</p>' +
         '<div class="quantity"><button type="button" data-qty="' + l.index + '" data-delta="-1" aria-label="Decrease ' + esc(l.p.name) + ' quantity">−</button><span>' + l.qty + '</span>' +
         '<button type="button" data-qty="' + l.index + '" data-delta="1" aria-label="Increase ' + esc(l.p.name) + ' quantity"' + (l.qty >= MAX_QTY ? ' disabled' : '') + '>+</button></div>' +
         '<button type="button" class="remove-line" data-remove="' + l.index + '">Remove</button></div>' +
@@ -218,12 +219,13 @@
   function renderDelivery() {
     var msg = $('deliveryMessage'), chips0 = $('cityChips'); if (!msg || !chips0) return;
     var chips = { set innerHTML(h) { setChips(chips0, h); } };
-    var city = val('customerCity');
+    var state = val('customerState'); var city = val('customerCity');
+    var cityLabel = $('customerCityLabel'); if (cityLabel) cityLabel.hidden = state !== 'Lagos';
     var btn = $('checkDelivery'); if (btn) { btn.disabled = quoteBusy; btn.textContent = quoteBusy ? 'Checking…' : 'Check'; }
     msg.className = 'delivery-result';
-    if (!city) {
-      msg.textContent = 'Type your city or area and we’ll show your delivery price straight away.';
-      chips.innerHTML = locationChips(locations.slice(0, 8).map(function (x) { return x.name; }), 'We deliver to:');
+    if (!state || (state === 'Lagos' && !city)) {
+      msg.textContent = state === 'Lagos' ? 'Choose your Lagos area to see the delivery price.' : 'Choose your state to see the delivery price.';
+      chips.innerHTML = state === 'Lagos' ? locationChips(locations.map(function (x) { return x.name; }), 'Lagos areas:') : '';
       return;
     }
     if (quoteValid()) {
@@ -246,9 +248,9 @@
   function renderFooter() {
     var foot = $('cartFooter'); if (!foot || foot.hidden) return;
     var r = rows(); var sub = subtotalOf(r); var ok = quoteValid();
-    var deliveryText = ok ? (quote.deliveryFee === 0 ? 'Free' : money(quote.deliveryFee)) : (quoteBusy ? 'Checking…' : 'Enter your city');
+    var deliveryText = ok ? (quote.deliveryFee === 0 ? 'Free' : money(quote.deliveryFee)) : (quoteBusy ? 'Checking…' : 'Choose your state');
     var totalText = ok ? money(quote.total) : money(sub) + ' <small>+ delivery</small>';
-    var label = paying ? 'Connecting securely…' : (ok ? 'Pay ' + money(quote.total) + ' securely <span>↗</span>' : (quoteBusy ? 'Checking delivery…' : 'Enter your city to continue'));
+    var label = paying ? 'Connecting securely…' : (ok ? 'Pay ' + money(quote.total) + ' securely <span>↗</span>' : (quoteBusy ? 'Checking delivery…' : 'Choose your state to continue'));
     foot.innerHTML =
       '<div class="totals"><div class="total-row"><span>Subtotal</span><span>' + money(sub) + '</span></div>' +
       '<div class="total-row"><span>Delivery' + (ok ? '<small>' + esc(quote.area) + '</small>' : '') + '</span><span>' + deliveryText + '</span></div>' +
@@ -259,8 +261,8 @@
 
   /* ---------- delivery price lookup ---------- */
   function autoQuote() {
-    var city = val('customerCity');
-    if (!ready || !rows().length || city.length < 2 || quoteBusy || quoteValid()) return;
+    var state = val('customerState'); var city = val('customerCity');
+    if (!ready || !rows().length || !state || (state === 'Lagos' && !city) || quoteBusy || quoteValid()) return;
     if (attemptedKey === currentKey()) return;
     scheduleQuote(200);
   }
@@ -268,13 +270,13 @@
 
   async function requestQuote() {
     clearTimeout(quoteTimer);
-    var r = rows(); var city = val('customerCity');
-    if (!r.length || city.length < 2) { quote = null; quoteError = ''; quoteSuggestions = []; quoteBusy = false; attemptedKey = ''; renderDelivery(); renderFooter(); return; }
+    var r = rows(); var state = val('customerState'); var city = val('customerCity');
+    if (!r.length || !state || (state === 'Lagos' && !city)) { quote = null; quoteError = ''; quoteSuggestions = []; quoteBusy = false; attemptedKey = ''; renderDelivery(); renderFooter(); return; }
     var key = currentKey(); var seq = ++quoteSeq;
     attemptedKey = key; quoteBusy = true; quoteError = ''; quoteSuggestions = [];
     renderDelivery(); renderFooter();
     try {
-      var response = await fetch('/api/delivery/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ city: city, promoCode: appliedPromo, items: r.map(function (l) { return { id: l.id, size: l.size, qty: l.qty }; }) }) });
+      var response = await fetch('/api/delivery/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: state, city: city, promoCode: appliedPromo, items: r.map(function (l) { return { id: l.id, size: l.size, color: l.color, qty: l.qty }; }) }) });
       var data = await response.json().catch(function () { return {}; });
       if (seq !== quoteSeq) return;
       if (!response.ok) { quote = null; quoteError = data.error || 'We could not work out delivery for that location. Please try again.'; quoteSuggestions = Array.isArray(data.suggestions) ? data.suggestions : []; }
@@ -290,11 +292,13 @@
   /* ---------- cart actions ---------- */
   function changed() { saveCart(); render(); }
 
-  function add(p, size) {
+  function add(p, size, color) {
     if (!p || !size) return;
-    var found = cart.find(function (x) { return x.id === p.id && x.size === size; });
+    color = String(color || '').trim();
+    if (Array.isArray(p.colorOptions) && p.colorOptions.length && p.colorOptions.indexOf(color) === -1) { opts.toast('Choose an available colour.'); return; }
+    var found = cart.find(function (x) { return x.id === p.id && x.size === size && (x.color || '') === (color || ''); });
     if (found) { if (found.qty >= MAX_QTY) { opts.toast('Maximum ' + MAX_QTY + ' per style and size.'); open(); return; } found.qty++; }
-    else cart.push({ id: p.id, size: String(size), qty: 1 });
+    else cart.push({ id: p.id, size: String(size), color: color, qty: 1 });
     changed(); open();
   }
 
@@ -309,7 +313,7 @@
   function undoRemove() {
     if (!lastRemoved) return;
     var lr = lastRemoved; lastRemoved = null; clearTimeout(toastTimer);
-    var existing = cart.find(function (x) { return x.id === lr.item.id && x.size === lr.item.size; });
+    var existing = cart.find(function (x) { return x.id === lr.item.id && x.size === lr.item.size && (x.color || '') === (lr.item.color || ''); });
     if (existing) existing.qty = Math.min(MAX_QTY, existing.qty + lr.item.qty); else cart.splice(Math.min(lr.index, cart.length), 0, lr.item);
     changed();
   }
@@ -319,7 +323,7 @@
     var products = opts.getProducts() || []; var before = cart.length;
     cart = cart.filter(function (l) {
       var p = products.find(function (x) { return x.id === l.id; });
-      return p && Array.isArray(p.sizes) && p.sizes.map(String).indexOf(l.size) !== -1;
+      return p && Array.isArray(p.sizes) && p.sizes.map(String).indexOf(l.size) !== -1 && (!Array.isArray(p.colorOptions) || !p.colorOptions.length || p.colorOptions.indexOf(l.color) !== -1);
     });
     var removed = before - cart.length;
     if (removed > 0) {
@@ -357,7 +361,7 @@
     }
     paying = true; renderFooter();
     try {
-      var payload = { name: val('customerName'), phone: val('customerPhone'), email: val('customerEmail'), address: val('customerAddress'), city: val('customerCity'), promoCode: appliedPromo, items: cart.map(function (l) { return { id: l.id, size: l.size, qty: l.qty }; }) };
+      var payload = { name: val('customerName'), phone: val('customerPhone'), email: val('customerEmail'), address: val('customerAddress'), state: val('customerState'), city: val('customerCity'), promoCode: appliedPromo, items: cart.map(function (l) { return { id: l.id, size: l.size, color: l.color, qty: l.qty }; }) };
       var response = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       var data = await response.json().catch(function () { return {}; });
       if (!response.ok) {
@@ -386,7 +390,7 @@
     } catch (e) { appliedPromo = ''; promoFeedback = e.message; }
     finally { btn.disabled = false; }
     msgEl.textContent = promoFeedback;
-    renderFreeShip(); renderFooter(); if (val('customerCity').length >= 2) requestQuote();
+    renderFreeShip(); renderFooter(); if (val('customerState')) requestQuote();
   }
 
   /* ---------- events ---------- */
@@ -421,13 +425,12 @@
     form.addEventListener('submit', checkout);
     form.addEventListener('input', function (e) {
       var id = e.target.id;
-      if (id === 'customerCity') { saveCustomer(); renderDelivery(); renderFooter(); scheduleQuote(450); }
+      if (id === 'customerCity' || id === 'customerState') { saveCustomer(); quote = null; attemptedKey = ''; if (id === 'customerState' && e.target.value !== 'Lagos') $('customerCity').value = ''; renderDelivery(); renderFooter(); scheduleQuote(450); }
       else if (id === 'promoCode') {
         if (appliedPromo && e.target.value.trim().toUpperCase() !== appliedPromo) { appliedPromo = ''; promoFeedback = ''; var pm = $('promoMessage'); if (pm) pm.textContent = ''; renderFreeShip(); renderDelivery(); renderFooter(); scheduleQuote(300); }
       } else if (id) saveCustomer();
     });
-    form.addEventListener('change', function (e) { if (e.target.id === 'customerCity') { attemptedKey = ''; requestQuote(); } });
-    $('customerCity').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); attemptedKey = ''; requestQuote(); } });
+    form.addEventListener('change', function (e) { if (e.target.id === 'customerCity' || e.target.id === 'customerState') { attemptedKey = ''; requestQuote(); } });
 
     // Keep several open tabs in step with each other.
     window.addEventListener('storage', function (e) { if (e.key === CART_KEY) { loadCart(); render(); } });
@@ -440,7 +443,7 @@
     $('cartDrawer').innerHTML = TEMPLATE;
     loadCart();
     var c = readCustomer();
-    ['Name', 'Phone', 'Email', 'Address', 'City'].forEach(function (k) { var el = $('customer' + k); if (el && typeof c[k.toLowerCase()] === 'string') el.value = c[k.toLowerCase()]; });
+    ['Name', 'Phone', 'Email', 'Address', 'City', 'State'].forEach(function (k) { var el = $('customer' + k); if (el && typeof c[k.toLowerCase()] === 'string') el.value = c[k.toLowerCase()]; });
     bind();
     render();
   }
@@ -450,10 +453,12 @@
       var r = await fetch('/api/delivery/locations', { cache: 'no-store' });
       if (!r.ok) return;
       var d = await r.json();
-      locations = [].concat((d.areas || []).map(function (x) { return { name: x.name, fee: x.fee, type: 'area' }; }), (d.states || []).map(function (x) { return { name: x.name, fee: x.fee, type: 'state' }; }));
-      var dl = $('cityList');
-      if (dl) dl.innerHTML = locations.map(function (x) { return '<option value="' + esc(x.name) + '" label="' + esc(money(x.fee)) + '"></option>'; }).join('');
-      renderDelivery();
+      locations = (d.areas || []).map(function (x) { return { name: x.name, fee: x.fee, type: 'area' }; });
+      states = (d.states || []).map(function (x) { return { name: x.name, fee: x.fee, type: 'state' }; });
+      var stateSelect = $('customerState'); if (stateSelect) stateSelect.innerHTML = '<option value="">Choose your state</option>' + states.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(x.name) + '</option>'; }).join('');
+      var citySelect = $('customerCity'); if (citySelect) citySelect.innerHTML = '<option value="">Choose your Lagos area</option>' + locations.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(x.name) + ' — ' + esc(money(x.fee)) + '</option>'; }).join('');
+      var saved = readCustomer(); if (stateSelect && saved.state && states.some(function(x){return x.name===saved.state;})) stateSelect.value=saved.state; if(citySelect && saved.city && locations.some(function(x){return x.name===saved.city;})) citySelect.value=saved.city;
+      renderDelivery(); renderFooter(); autoQuote();
     } catch (e) {}
   }
 
@@ -461,7 +466,7 @@
     var t = Number(config && config.freeShippingThreshold);
     freeThreshold = Number.isFinite(t) && t > 0 ? t : 0;
     ready = true;
-    lastSig = JSON.stringify((opts.getProducts() || []).map(function (p) { return [p.id, p.price, p.name, p.image, p.sizes]; }));
+    lastSig = JSON.stringify((opts.getProducts() || []).map(function (p) { return [p.id, p.price, p.name, p.image, p.sizes, p.colorOptions]; }));
     reconcile();
     render();
     loadLocations();
